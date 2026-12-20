@@ -110,6 +110,16 @@ jobs:
             exit 1
           fi
           echo "Self-test OK."
+          # UI-test: prawdziwe dotkniecia w portrait (sciezka -> popup ->
+          # lekcja -> odpowiedz -> SPRAWDZ -> DALEJ). Lapie martwe przyciski.
+          log2="$RUNNER_TEMP/uitest.log"
+          timeout 120 "$GODOT" --headless --main-pack "$RUNNER_TEMP/Duelingo-smoke.pck" -- --portrait --ui-test >"$log2" 2>&1 || {
+            cat "$log2"
+            echo "::error::UI-test (klikanie w portrait) nie przeszedł."
+            exit 1
+          }
+          cat "$log2"
+          grep -q "DUELINGO UI-TEST OK" "$log2"
 
       - name: Eksport Duelingo.exe (Windows Desktop, release)
         run: |
@@ -305,8 +315,10 @@ jobs:
         run: |
           set -euo pipefail
           grep -q "screen/orientation=1" export_presets.cfg
-          grep -q 'window/handheld/orientation="portrait"' project.godot
-          echo "Orientacja APK: portrait OK"
+          # MUSI byc int 1. String "portrait" Godot ignoruje i APK startuje
+          # w poziomie (Landscape=0) mimo presetu.
+          grep -qx "window/handheld/orientation=1" project.godot
+          echo "Orientacja APK: portrait OK (preset + project.godot int 1)"
 
       - name: Eksport Duelingo.apk (Android, release, arm64)
         env:
@@ -378,6 +390,70 @@ jobs:
           fi
           sha256sum build/Duelingo.apk
           ls -lh build/
+
+      - name: Bramka manifestu - screenOrientation=portrait w APK
+        run: |
+          set -euo pipefail
+          # Parsujemy binarny AndroidManifest.xml z APK i wymagamy
+          # android:screenOrientation=1 (portrait) na activity, bez zadnej
+          # activity w poziomie. Sam grep w presetach NIE wystarcza.
+          python3 - <<'PY'
+          import struct, sys, zipfile
+          with zipfile.ZipFile("build/Duelingo.apk") as z:
+              data = z.read("AndroidManifest.xml")
+          strings, resmap, activities = [], [], []
+          off = 8
+          while off < len(data):
+              ctype, hsize, csize = struct.unpack_from("<HHI", data, off)
+              if csize <= 0:
+                  break
+              if ctype == 0x0001:
+                  count, _sc, flags, strings_start, _ss = struct.unpack_from("<IIIII", data, off + 8)
+                  utf8 = bool(flags & 0x100)
+                  offsets = [struct.unpack_from("<I", data, off + hsize + i * 4)[0] for i in range(count)]
+                  base = off + strings_start
+                  for o in offsets:
+                      p = base + o
+                      if utf8:
+                          def read_len(p):
+                              b = data[p]
+                              return (((b & 0x7F) << 8) | data[p + 1], p + 2) if b & 0x80 else (b, p + 1)
+                          _l, p = read_len(p)
+                          ln, p = read_len(p)
+                          strings.append(data[p:p + ln].decode("utf-8", "replace"))
+                      else:
+                          ln = struct.unpack_from("<H", data, p)[0]
+                          p += 2
+                          if ln & 0x8000:
+                              ln = ((ln & 0x7FFF) << 16) | struct.unpack_from("<H", data, p)[0]
+                              p += 2
+                          strings.append(data[p:p + ln * 2].decode("utf-16-le", "replace"))
+              elif ctype == 0x0180:
+                  n = (csize - hsize) // 4
+                  resmap = [struct.unpack_from("<I", data, off + hsize + i * 4)[0] for i in range(n)]
+              elif ctype == 0x0102:
+                  _line, _com, _ns, name, astart, asize, acount, _i, _c, _s = struct.unpack_from("<IIIIHHHHHH", data, off + 8)
+                  el = strings[name] if name < len(strings) else str(name)
+                  if el in ("activity", "activity-alias"):
+                      orient = None
+                      for i in range(acount):
+                          aoff = off + 16 + astart + i * asize
+                          _ans, aname, _araw, _ts, _tr, _tt, tdata = struct.unpack_from("<IIIHBBI", data, aoff)
+                          rid = resmap[aname] if aname < len(resmap) else None
+                          if rid == 0x0101001E:  # android:screenOrientation
+                              orient = tdata if tdata < 0x80000000 else tdata - 0x100000000
+                      activities.append(orient)
+              off += csize
+          print("screenOrientation activity w manifeście:", activities,
+                "(1=portrait, 7=sensorPortrait, 9=reversePortrait, 12=userPortrait; 0=landscape)")
+          # Godot moze zapisac portrait jako userPortrait (12) - to tez pion.
+          portrait_values = (1, 7, 9, 12)
+          if not activities or not any(o in portrait_values for o in activities):
+              sys.exit("::error::Brak android:screenOrientation=portrait w manifeście APK!")
+          if any(o not in portrait_values for o in activities):
+              sys.exit("::error::Manifest APK ma activity nie w pionie (landscape/sensor/brak)!")
+          print("Manifest APK: portrait OK")
+          PY
 
       - name: Artefakt (kopia zapasowa buildu)
         uses: actions/upload-artifact@v4
