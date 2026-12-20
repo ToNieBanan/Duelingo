@@ -17,6 +17,9 @@ const PURPLE := Color(0.78, 0.45, 0.96)
 const ORANGE := Color(1.0, 0.60, 0.0)
 
 var screen: Control
+var portrait: bool = false
+var VW: float = 1280.0
+var VH: float = 720.0
 var completed: int = 0          # ile lekcji ukończonych (ścieżka po kolei)
 var xp: int = 0
 var onboarded: bool = false
@@ -38,6 +41,18 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	load_progress()
 	var args := OS.get_cmdline_user_args()
+	portrait = OS.has_feature("android") or args.has("--portrait")
+	if portrait:
+		VW = 720.0
+		VH = 1280.0
+		var win := get_window()
+		win.content_scale_size = Vector2i(720, 1280)
+		win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+		if args.has("--portrait"):
+			win.size = Vector2i(720, 1280)
+		await get_tree().process_frame
+		VH = maxf(1280.0, get_viewport_rect().size.y)
 	if args.has("--self-test"):
 		run_self_test()
 		return
@@ -203,7 +218,7 @@ func speech_bubble(text: String, font_px: int = 27, width: float = 640.0) -> Pan
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", style(Color.WHITE, 20, Color(0.90, 0.90, 0.90), 2))
 	var l := label(text, font_px, INK, HORIZONTAL_ALIGNMENT_LEFT)
-	l.custom_minimum_size = Vector2(width - 40.0, 0)
+	l.custom_minimum_size = Vector2(minf(width, VW - 120.0) - 40.0, 0)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	p.add_child(l)
 	p.set_meta("label", l)
@@ -227,16 +242,16 @@ func show_splash() -> void:
 	var s := new_screen()
 	var owl := OwlView.new()
 	owl.waving = true
-	s.add_child(place(owl, 170, 120, 420, 470))
+	s.add_child(place(owl, 160 if portrait else 170, 40 if portrait else 120, 400 if portrait else 420, 440 if portrait else 470))
 	pop_in(owl)
-	var title := label("duelingo", 92, GREEN, HORIZONTAL_ALIGNMENT_LEFT)
-	s.add_child(place(title, 620, 150, 560, 120))
+	var title := label("duelingo", 92, GREEN, HORIZONTAL_ALIGNMENT_CENTER if portrait else HORIZONTAL_ALIGNMENT_LEFT)
+	s.add_child(place(title, 60 if portrait else 620, 500 if portrait else 150, 600 if portrait else 560, 120))
 	pop_in(title, 0.08)
-	var sub := label("Ucz się angielskiego z żółtą sową Duo!\nKrótkie lekcje, gwiazdki i dużo zabawy.", 25, GRAY, HORIZONTAL_ALIGNMENT_LEFT)
-	s.add_child(place(sub, 626, 282, 520, 90))
+	var sub := label("Ucz się angielskiego z żółtą sową Duo!\nKrótkie lekcje, gwiazdki i dużo zabawy.", 25, GRAY, HORIZONTAL_ALIGNMENT_CENTER if portrait else HORIZONTAL_ALIGNMENT_LEFT)
+	s.add_child(place(sub, 60 if portrait else 626, 630 if portrait else 282, 600 if portrait else 520, 90))
 	pop_in(sub, 0.16)
 	var start := big_button("ROZPOCZNIJ" if not onboarded else "KONTYNUUJ NAUKĘ", GREEN, Color.WHITE, 24)
-	s.add_child(place(start, 626, 400, 460, 64))
+	s.add_child(place(start, 90 if portrait else 626, 760 if portrait else 400, 540 if portrait else 460, 72 if portrait else 64))
 	pop_in(start, 0.24)
 	start.pressed.connect(func() -> void:
 		if onboarded:
@@ -247,7 +262,7 @@ func show_splash() -> void:
 			show_onboarding(0))
 	if onboarded:
 		var again := big_button("Zacznij od nowa", Color.WHITE, BLUE, 19)
-		s.add_child(place(again, 626, 482, 460, 54))
+		s.add_child(place(again, 90 if portrait else 626, 856 if portrait else 482, 540 if portrait else 460, 64 if portrait else 54))
 		again.pressed.connect(func() -> void:
 			completed = 0
 			xp = 0
@@ -258,7 +273,7 @@ func show_splash() -> void:
 			ob_answers = {}
 			show_onboarding(0))
 	var foot := label("© ToNieBanan • Duelingo v1.0", 16, GRAY)
-	s.add_child(place(foot, 0, 668, 1280, 30))
+	s.add_child(place(foot, 0, VH - 52, VW, 30))
 
 # ---------- onboarding ----------
 const OB_STEPS := 6
@@ -271,10 +286,10 @@ func ob_header(s: Control, step: int) -> void:
 	# Pasek postępu onboardingu.
 	var track := Panel.new()
 	track.add_theme_stylebox_override("panel", style(Color(0.90, 0.92, 0.94), 9))
-	s.add_child(place(track, 130, 44, 1020, 18))
+	s.add_child(place(track, 130, 44, VW - 260, 18))
 	var fill := Panel.new()
 	fill.add_theme_stylebox_override("panel", style(GREEN, 9))
-	var target_w: float = 1020.0 * float(step + 1) / float(OB_STEPS)
+	var target_w: float = (VW - 260.0) * float(step + 1) / float(OB_STEPS)
 	s.add_child(place(fill, 130, 44, 8, 18))
 	create_tween().tween_property(fill, "size:x", target_w, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
@@ -282,7 +297,7 @@ func ob_option(s: Control, text: String, y: float, key: String, value: String, n
 	var b := card_button(text, 23)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.disabled = disabled
-	s.add_child(place(b, 470, y, 560, 66))
+	s.add_child(place(b, 60 if portrait else 470, (530.0 + (y - 238.0) * 1.15) if portrait else y, 600 if portrait else 560, 76 if portrait else 66))
 	pop_in(b, 0.05 * (y / 80.0))
 	if disabled:
 		b.add_theme_color_override("font_disabled_color", Color(0.72, 0.72, 0.72))
@@ -301,21 +316,21 @@ func show_onboarding(step: int) -> void:
 	owl.waving = step == 0
 	owl.mood = "wow" if step == 5 else "happy"
 	owl.jumping = step == 5
-	s.add_child(place(owl, 60, 210, 340, 400))
+	s.add_child(place(owl, 230 if portrait else 60, 86 if portrait else 210, 260 if portrait else 340, 300 if portrait else 400))
 	pop_in(owl)
 	match step:
 		0:
 			var bub := speech_bubble("Cześć! Jestem Duo!\nPomogę Ci nauczyć się angielskiego.", 29)
-			s.add_child(place(bub, 420, 190, 640, 130))
+			s.add_child(place(bub, 60 if portrait else 420, 410 if portrait else 190, 600 if portrait else 640, 130))
 			pop_in(bub, 0.1)
 			typewrite(bub)
 			var next := big_button("DALEJ", GREEN, Color.WHITE, 24)
-			s.add_child(place(next, 420, 520, 640, 64))
+			s.add_child(place(next, 60 if portrait else 420, 600 if portrait else 520, 600 if portrait else 640, 72 if portrait else 64))
 			pop_in(next, 0.2)
 			next.pressed.connect(func() -> void: show_onboarding(1))
 		1:
 			var bub := speech_bubble("Czego chcesz się uczyć?", 30)
-			s.add_child(place(bub, 420, 120, 640, 84))
+			s.add_child(place(bub, 60 if portrait else 420, 400 if portrait else 120, 600 if portrait else 640, 84))
 			pop_in(bub, 0.05)
 			typewrite(bub)
 			ob_option(s, "🇬🇧   Angielski", 238, "language", "angielski", 2)
@@ -324,7 +339,7 @@ func show_onboarding(step: int) -> void:
 			ob_option(s, "🇫🇷   Francuski  •  wkrótce", 478, "language", "francuski", 2, true)
 		2:
 			var bub := speech_bubble("Dlaczego uczysz się angielskiego?", 30)
-			s.add_child(place(bub, 420, 120, 640, 84))
+			s.add_child(place(bub, 60 if portrait else 420, 400 if portrait else 120, 600 if portrait else 640, 84))
 			pop_in(bub, 0.05)
 			typewrite(bub)
 			ob_option(s, "🎒   Dla szkoły", 238, "reason", "szkola", 3)
@@ -333,7 +348,7 @@ func show_onboarding(step: int) -> void:
 			ob_option(s, "😄   Dla zabawy", 478, "reason", "zabawa", 3)
 		3:
 			var bub := speech_bubble("Ile już znasz angielski?", 30)
-			s.add_child(place(bub, 420, 120, 640, 84))
+			s.add_child(place(bub, 60 if portrait else 420, 400 if portrait else 120, 600 if portrait else 640, 84))
 			pop_in(bub, 0.05)
 			typewrite(bub)
 			ob_option(s, "🌱   Dopiero zaczynam", 238, "level", "start", 4)
@@ -341,7 +356,7 @@ func show_onboarding(step: int) -> void:
 			ob_option(s, "🌳   Znam już dużo", 398, "level", "duzo", 4)
 		4:
 			var bub := speech_bubble("Ile minut dziennie chcesz się uczyć?", 30)
-			s.add_child(place(bub, 420, 120, 640, 84))
+			s.add_child(place(bub, 60 if portrait else 420, 400 if portrait else 120, 600 if portrait else 640, 84))
 			pop_in(bub, 0.05)
 			typewrite(bub)
 			ob_option(s, "🐢   5 minut  •  spokojnie", 238, "goal", "5", 5)
@@ -350,14 +365,14 @@ func show_onboarding(step: int) -> void:
 			ob_option(s, "🔥   20 minut  •  jak mistrz", 478, "goal", "20", 5)
 		5:
 			var bub := speech_bubble("Świetnie! Wszystko gotowe.\nZaczynamy pierwszą lekcję!", 29)
-			s.add_child(place(bub, 420, 170, 640, 130))
+			s.add_child(place(bub, 60 if portrait else 420, 410 if portrait else 170, 600 if portrait else 640, 130))
 			pop_in(bub, 0.05)
 			typewrite(bub)
 			var info := label("Cel: %s minut dziennie • Angielski od podstaw" % ob_answers.get("goal", "10"), 22, GRAY)
-			s.add_child(place(info, 420, 330, 640, 40))
+			s.add_child(place(info, 60 if portrait else 420, 570 if portrait else 330, 600 if portrait else 640, 40))
 			pop_in(info, 0.15)
 			var go := big_button("ZACZNIJ PIERWSZĄ LEKCJĘ", GREEN, Color.WHITE, 24)
-			s.add_child(place(go, 420, 460, 640, 68))
+			s.add_child(place(go, 60 if portrait else 420, 660 if portrait else 460, 600 if portrait else 640, 76 if portrait else 68))
 			pop_in(go, 0.22)
 			go.pressed.connect(func() -> void:
 				profile = ob_answers.duplicate()
@@ -369,15 +384,15 @@ func show_onboarding(step: int) -> void:
 func stats_bar(s: Control) -> void:
 	var bar := Panel.new()
 	bar.add_theme_stylebox_override("panel", style(Color(1, 1, 1, 0.92), 0))
-	s.add_child(place(bar, 0, 0, 1280, 64))
+	s.add_child(place(bar, 0, 0, VW, 64))
 	var logo := label("duelingo", 34, GREEN, HORIZONTAL_ALIGNMENT_LEFT)
 	s.add_child(place(logo, 36, 8, 300, 48))
 	var flame := label("🔥 1", 24, ORANGE)
-	s.add_child(place(flame, 880, 12, 110, 40))
+	s.add_child(place(flame, VW - 400, 12, 110, 40))
 	var xp_l := label("◆ %d XP" % xp, 24, BLUE)
-	s.add_child(place(xp_l, 990, 12, 140, 40))
+	s.add_child(place(xp_l, VW - 290, 12, 140, 40))
 	var hearts_l := label("♥ 5", 24, RED)
-	s.add_child(place(hearts_l, 1130, 12, 110, 40))
+	s.add_child(place(hearts_l, VW - 150, 12, 110, 40))
 
 func node_color(lesson_type: String) -> Color:
 	match lesson_type:
@@ -394,24 +409,24 @@ func show_path(first_time: bool = false) -> void:
 	# Baner rozdziału.
 	var banner := Panel.new()
 	banner.add_theme_stylebox_override("panel", style(GREEN, 18, Color(0, 0, 0, 0), 0, 5))
-	s.add_child(place(banner, 290, 84, 700, 86))
+	s.add_child(place(banner, 30 if portrait else 290, 84, 660 if portrait else 700, 96 if portrait else 86))
 	var bt := label("Rozdział 1  •  Angielski", 30, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
-	s.add_child(place(bt, 326, 92, 560, 42))
+	s.add_child(place(bt, 56 if portrait else 326, 92, 600 if portrait else 560, 42))
 	var bs := label("Lekcje po kolei: normalna, rozmowa wideo z misiem i słuchanie", 19, Color(0.88, 1.0, 0.82), HORIZONTAL_ALIGNMENT_LEFT)
-	s.add_child(place(bs, 326, 132, 620, 32))
+	s.add_child(place(bs, 56 if portrait else 326, 136 if portrait else 132, 600 if portrait else 620, 40 if portrait else 32))
 	pop_in(banner)
 
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	s.add_child(place(scroll, 0, 186, 1280, 534))
+	s.add_child(place(scroll, 0, 196 if portrait else 186, VW, VH - (196 if portrait else 186)))
 	var content := Control.new()
-	content.custom_minimum_size = Vector2(1280, 1180)
+	content.custom_minimum_size = Vector2(VW, 1180)
 	scroll.add_child(content)
 
 	# Winding ścieżka: pozycje węzłów.
 	var positions: Array = []
 	for i in Lessons.lesson_count():
-		var x: float = 640.0 + sin(float(i) * 1.15) * 215.0
+		var x: float = VW * 0.5 + sin(float(i) * 1.15) * (150.0 if portrait else 215.0)
 		var y: float = 86.0 + i * 122.0
 		positions.append(Vector2(x, y))
 	# Linia ścieżki (kropkowana) rysowana przez PathLine.
@@ -458,18 +473,18 @@ func show_path(first_time: bool = false) -> void:
 			var start_l := label("START", 19, col)
 			start_l.custom_minimum_size = Vector2(76, 0)
 			start_tag.add_child(start_l)
-			content.add_child(place(start_tag, pos.x - 46, pos.y - 104, 92, 38))
+			content.add_child(place(start_tag, pos.x - 190 if portrait else pos.x - 46, pos.y - 19 if portrait else pos.y - 104, 92, 38))
 			# Sowa stoi przy bieżącej lekcji.
 			var owl := OwlView.new()
 			owl.waving = first_time
-			content.add_child(place(owl, pos.x + 86, pos.y - 92, 170, 200))
+			content.add_child(place(owl, clampf(pos.x + 86, 8, VW - 178) if not portrait else (8.0 if pos.x > VW * 0.5 else VW - 178.0), pos.y - 92, 170, 200))
 		# Podpis lekcji obok węzła.
-		var side: float = 1.0 if pos.x < 640.0 else -1.0
-		var cap_x: float = pos.x + side * 66.0 - (0.0 if side > 0 else 280.0)
+		var side: float = 1.0 if pos.x < VW * 0.5 else -1.0
+		var cap_x: float = clampf(pos.x + side * 66.0 - (0.0 if side > 0 else 250.0), 8.0, VW - 258.0)
 		var cap := label("%s\n%s" % [lesson["title"], Lessons.TYPE_NAMES[lesson["type"]]],
 			20, INK if not locked else GRAY,
 			HORIZONTAL_ALIGNMENT_LEFT if side > 0 else HORIZONTAL_ALIGNMENT_RIGHT)
-		content.add_child(place(cap, cap_x, pos.y - 34, 280, 68))
+		content.add_child(place(cap, cap_x, pos.y - 34, 250, 68))
 		var idx: int = i
 		node.pressed.connect(func() -> void: show_lesson_popup(s, idx))
 		if current:
@@ -489,8 +504,8 @@ func show_lesson_popup(s: Control, idx: int) -> void:
 	s.add_child(dim)
 	var card := Panel.new()
 	card.add_theme_stylebox_override("panel", style(Color.WHITE, 24, Color(0, 0, 0, 0), 0, 6))
-	s.add_child(place(card, 390, 190, 500, 330))
-	card.pivot_offset = Vector2(250, 165)
+	s.add_child(place(card, 60 if portrait else 390, 340 if portrait else 190, 600 if portrait else 500, 360 if portrait else 330))
+	card.pivot_offset = Vector2(300 if portrait else 250, 180 if portrait else 165)
 	card.scale = Vector2(0.85, 0.85)
 	card.modulate.a = 0.0
 	var tw := create_tween().set_parallel(true)
@@ -499,20 +514,20 @@ func show_lesson_popup(s: Control, idx: int) -> void:
 	var col: Color = node_color(lesson["type"])
 	var head := Panel.new()
 	head.add_theme_stylebox_override("panel", style(col, 24))
-	card.add_child(place(head, 0, 0, 500, 104))
+	card.add_child(place(head, 0, 0, 600 if portrait else 500, 104))
 	var t := label("Lekcja %d: %s" % [idx + 1, lesson["title"]], 29, Color.WHITE)
-	card.add_child(place(t, 20, 14, 460, 42))
+	card.add_child(place(t, 20, 14, 560 if portrait else 460, 42))
 	var st := label(Lessons.TYPE_NAMES[lesson["type"]], 21, Color(1, 1, 1, 0.9))
-	card.add_child(place(st, 20, 56, 460, 34))
+	card.add_child(place(st, 20, 56, 560 if portrait else 460, 34))
 	var desc_text: String = lesson["topic"]
 	if locked:
 		desc_text += "\n\nNajpierw ukończ poprzednią lekcję."
 	elif idx < completed:
 		desc_text += "\n\nJuż ukończona — możesz powtórzyć!"
 	var desc := label(desc_text, 22, GRAY)
-	card.add_child(place(desc, 30, 124, 440, 96))
+	card.add_child(place(desc, 30, 124, 540 if portrait else 440, 110 if portrait else 96))
 	var go := big_button("ZAMKNIJ" if locked else "START  •  +60 XP", GRAY if locked else col, Color.WHITE, 23)
-	card.add_child(place(go, 50, 238, 400, 62))
+	card.add_child(place(go, 50, 262 if portrait else 238, 500 if portrait else 400, 68 if portrait else 62))
 	go.pressed.connect(func() -> void:
 		if locked:
 			dim.queue_free()
@@ -552,7 +567,7 @@ class PathLine:
 func speak(text: String) -> void:
 	# Głos systemowy (Windows ma angielskie głosy). Jak nie ma głosu, nic się nie stanie —
 	# w lekcji słuchania jest przycisk „Pokaż tekst”.
-	if OS.get_name() not in ["Windows", "macOS"]:
+	if OS.get_name() not in ["Windows", "macOS", "Android", "iOS"]:
 		return
 	var voices := DisplayServer.tts_get_voices_for_language("en")
 	if voices.size() > 0:
@@ -573,18 +588,18 @@ func lesson_header(s: Control) -> void:
 	close.pressed.connect(func() -> void: show_path())
 	var track := Panel.new()
 	track.add_theme_stylebox_override("panel", style(Color(0.90, 0.92, 0.94), 10))
-	s.add_child(place(track, 120, 42, 940, 22))
+	s.add_child(place(track, 120, 42, VW - 270, 22))
 	var fill := Panel.new()
 	fill.add_theme_stylebox_override("panel", style(GREEN, 10))
-	var from_w: float = 940.0 * float(ex_index) / float(maxi(exercises.size(), 1))
-	var to_w: float = 940.0 * float(ex_index + 1) / float(maxi(exercises.size(), 1))
+	var from_w: float = (VW - 270.0) * float(ex_index) / float(maxi(exercises.size(), 1))
+	var to_w: float = (VW - 270.0) * float(ex_index + 1) / float(maxi(exercises.size(), 1))
 	s.add_child(place(fill, 120, 42, maxf(from_w, 14.0), 22))
 	create_tween().tween_property(fill, "size:x", to_w, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	var shine := Panel.new()
 	shine.add_theme_stylebox_override("panel", style(Color(1, 1, 1, 0.35), 6))
 	fill.add_child(place(shine, 8, 4, 120, 7))
 	var hearts_l := label("♥ %d" % hearts, 27, RED)
-	s.add_child(place(hearts_l, 1090, 28, 140, 44))
+	s.add_child(place(hearts_l, VW - 140, 28, 130, 44))
 
 func show_exercise() -> void:
 	selected = ""
@@ -604,36 +619,36 @@ func show_exercise() -> void:
 		bear.microphone = true
 		bear.talking = true
 		owl = bear
-		s.add_child(place(owl, 30, 270, 280, 330))
+		s.add_child(place(owl, 220 if portrait else 30, 78 if portrait else 270, 280, 262 if portrait else 330))
 	else:
 		var o := OwlView.new()
 		o.mood = "think"
 		owl = o
-		s.add_child(place(owl, 66, 300, 230, 280))
+		s.add_child(place(owl, 245 if portrait else 66, 84 if portrait else 300, 230, 252 if portrait else 280))
 	pop_in(owl)
 	var check := big_button("SPRAWDŹ", GREEN, Color.WHITE, 23)
 	check.disabled = true
-	s.add_child(place(check, 880, 622, 320, 62))
+	s.add_child(place(check, 200 if portrait else 880, VH - 104 if portrait else 622, 320, 68 if portrait else 62))
 	check.pressed.connect(func() -> void: check_answer(s, owl, check))
 
 	if ex["kind"] == "normal":
 		var q := label(ex["question"], 34, INK, HORIZONTAL_ALIGNMENT_LEFT)
-		s.add_child(place(q, 330, 108, 760, 52))
+		s.add_child(place(q, 40 if portrait else 330, 368 if portrait else 108, 640 if portrait else 760, 52))
 		pop_in(q)
 		var bub := speech_bubble(ex["prompt"], 34, 430.0)
-		s.add_child(place(bub, 330, 182, 430, 92))
+		s.add_child(place(bub, 40 if portrait else 330, 442 if portrait else 182, 640 if portrait else 430, 92))
 		pop_in(bub, 0.08)
 		typewrite(bub)
 		var say := big_button("🔊", BLUE, Color.WHITE, 26)
-		s.add_child(place(say, 786, 190, 76, 76))
+		s.add_child(place(say, 560 if portrait else 786, 450 if portrait else 190, 76, 76))
 		say.pressed.connect(func() -> void: speak(ex["speak"]))
 		make_options(s, ex, check)
 	elif ex["kind"] == "listening":
 		var q := label("Posłuchaj i wybierz, co to znaczy", 34, INK, HORIZONTAL_ALIGNMENT_LEFT)
-		s.add_child(place(q, 330, 108, 820, 52))
+		s.add_child(place(q, 40 if portrait else 330, 368 if portrait else 108, 640 if portrait else 820, 52))
 		pop_in(q)
 		var say := big_button("🔊  ODSŁUCHAJ", BLUE, Color.WHITE, 27)
-		s.add_child(place(say, 330, 190, 360, 92))
+		s.add_child(place(say, 40 if portrait else 330, 450 if portrait else 190, 640 if portrait else 360, 92))
 		pop_in(say, 0.08)
 		say.pressed.connect(func() -> void:
 			speak(ex["speak"])
@@ -653,25 +668,25 @@ func show_exercise() -> void:
 			speak(ex["speak"])
 	elif ex["kind"] == "pairs":
 		var q := label("Pary słów: połącz angielskie z polskimi", 32, INK, HORIZONTAL_ALIGNMENT_LEFT)
-		s.add_child(place(q, 330, 108, 860, 52))
+		s.add_child(place(q, 40 if portrait else 330, 368 if portrait else 108, 640 if portrait else 860, 52))
 		pop_in(q)
 		make_pairs(s, ex, check)
 	elif ex["kind"] == "choose3":
 		var q := label("Wybierz 3 słowa, które usłyszysz", 34, INK, HORIZONTAL_ALIGNMENT_LEFT)
-		s.add_child(place(q, 330, 108, 820, 52))
+		s.add_child(place(q, 40 if portrait else 330, 368 if portrait else 108, 640 if portrait else 820, 52))
 		pop_in(q)
 		make_choose3(s, ex, check)
 	elif ex["kind"] == "yesno":
 		var q := label("Czy to dobre tłumaczenie?", 34, INK, HORIZONTAL_ALIGNMENT_LEFT)
-		s.add_child(place(q, 330, 108, 820, 52))
+		s.add_child(place(q, 40 if portrait else 330, 368 if portrait else 108, 640 if portrait else 820, 52))
 		pop_in(q)
 		make_yesno(s, ex, check)
 	else:
 		var q := label("Ułóż zdanie po angielsku", 34, INK, HORIZONTAL_ALIGNMENT_LEFT)
-		s.add_child(place(q, 330, 108, 760, 52))
+		s.add_child(place(q, 40 if portrait else 330, 368 if portrait else 108, 640 if portrait else 760, 52))
 		pop_in(q)
 		var bub := speech_bubble(ex["prompt"], 30, 560.0)
-		s.add_child(place(bub, 330, 176, 560, 84))
+		s.add_child(place(bub, 40 if portrait else 330, 436 if portrait else 176, 640 if portrait else 560, 84))
 		pop_in(bub, 0.08)
 		typewrite(bub)
 		make_sentence(s, ex, check)
@@ -681,9 +696,9 @@ func make_options(s: Control, ex: Dictionary, check: Button) -> void:
 	for i in ex["options"].size():
 		var opt: String = ex["options"][i]
 		var b := card_button(opt, 25)
-		var x: float = 330.0 + (i % 2) * 392.0
-		var y: float = 330.0 + (i / 2) * 104.0
-		s.add_child(place(b, x, y, 368, 84))
+		var x: float = 40.0 if portrait else 330.0 + (i % 2) * 392.0
+		var y: float = (610.0 + i * 104.0) if portrait else 330.0 + (i / 2) * 104.0
+		s.add_child(place(b, x, y, 640.0 if portrait else 368.0, 88.0 if portrait else 84.0))
 		pop_in(b, 0.06 * i)
 		buttons.append(b)
 		b.pressed.connect(func() -> void:
@@ -703,15 +718,15 @@ func make_sentence(s: Control, ex: Dictionary, check: Button) -> void:
 	var answer_area := HBoxContainer.new()
 	answer_area.add_theme_constant_override("separation", 10)
 	answer_area.alignment = BoxContainer.ALIGNMENT_CENTER
-	s.add_child(place(answer_area, 330, 300, 820, 70))
+	s.add_child(place(answer_area, 40 if portrait else 330, 560 if portrait else 300, 640 if portrait else 820, 70))
 	var line := Panel.new()
 	line.add_theme_stylebox_override("panel", style(Color(0.85, 0.88, 0.90), 3))
-	s.add_child(place(line, 330, 374, 820, 5))
+	s.add_child(place(line, 40 if portrait else 330, 634 if portrait else 374, 640 if portrait else 820, 5))
 	var bank := HFlowContainer.new()
 	bank.add_theme_constant_override("h_separation", 12)
 	bank.add_theme_constant_override("v_separation", 12)
 	bank.alignment = FlowContainer.ALIGNMENT_CENTER
-	s.add_child(place(bank, 330, 412, 820, 170))
+	s.add_child(place(bank, 40 if portrait else 330, 672 if portrait else 412, 640 if portrait else 820, 170))
 	var tile_buttons: Array = []
 	for i in ex["tiles"].size():
 		var word: String = ex["tiles"][i]
@@ -806,12 +821,12 @@ func check_answer(s: Control, owl: Control, check: Button) -> void:
 func show_feedback(s: Control, ex: Dictionary, ok: bool) -> void:
 	var banner := Panel.new()
 	banner.add_theme_stylebox_override("panel", style(Color(0.85, 0.98, 0.78) if ok else Color(1.0, 0.88, 0.88), 0))
-	s.add_child(place(banner, 0, 720, 1280, 128))
-	create_tween().tween_property(banner, "position:y", 592.0, 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	s.add_child(place(banner, 0, VH, VW, 168 if portrait else 128))
+	create_tween().tween_property(banner, "position:y", VH - (168.0 if portrait else 128.0), 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	var praise: Array = ["Świetnie!", "Brawo!", "Dokładnie tak!", "Super robota!", "Jesteś mistrzem!"]
 	var title_text: String = praise[randi() % praise.size()] if ok else "Prawie! Poprawna odpowiedź:"
 	var t := label(title_text, 30, GREEN_DARK if ok else RED, HORIZONTAL_ALIGNMENT_LEFT)
-	banner.add_child(place(t, 90, 14, 700, 44))
+	banner.add_child(place(t, 40 if portrait else 90, 12, 640 if portrait else 700, 44))
 	if not ok:
 		var ans_text: String = String(ex["answer"])
 		if ex["kind"] == "pairs":
@@ -821,9 +836,9 @@ func show_feedback(s: Control, ex: Dictionary, ok: bool) -> void:
 		elif ex["kind"] == "yesno":
 			ans_text = ex["prompt"] + (" = " + ex["shown"] if ex["answer"] == "yes" else " ≠ " + ex["shown"])
 		var ans := label(ans_text, 25, INK, HORIZONTAL_ALIGNMENT_LEFT)
-		banner.add_child(place(ans, 90, 60, 700, 40))
+		banner.add_child(place(ans, 40 if portrait else 90, 56, 640 if portrait else 700, 40))
 	var next := big_button("DALEJ", GREEN if ok else RED, Color.WHITE, 23)
-	banner.add_child(place(next, 880, 30, 320, 62))
+	banner.add_child(place(next, 200 if portrait else 880, 104 if portrait else 30, 320, 56 if portrait else 62))
 	next.grab_focus.call_deferred()
 	next.pressed.connect(func() -> void:
 		ex_index += 1
@@ -840,13 +855,13 @@ func confetti(s: Control) -> void:
 		var piece := ColorRect.new()
 		piece.color = colors[i % colors.size()]
 		piece.size = Vector2(randf_range(7, 13), randf_range(10, 18))
-		piece.position = Vector2(randf_range(0, 1280), randf_range(-260, -20))
+		piece.position = Vector2(randf_range(0, VW), randf_range(-260, -20))
 		piece.rotation = randf() * TAU
 		piece.mouse_filter = MOUSE_FILTER_IGNORE
 		s.add_child(piece)
 		var dur: float = randf_range(1.8, 3.2)
 		var tw := create_tween().set_parallel(true)
-		tw.tween_property(piece, "position:y", 760.0, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(piece, "position:y", VH + 40.0, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_property(piece, "position:x", piece.position.x + randf_range(-90, 90), dur)
 		tw.tween_property(piece, "rotation", piece.rotation + randf_range(-6, 6), dur)
 		tw.chain().tween_callback(piece.queue_free)
@@ -862,17 +877,17 @@ func show_lesson_done() -> void:
 	owl.mood = "wow"
 	owl.jumping = true
 	owl.waving = true
-	s.add_child(place(owl, 440, 66, 400, 420))
+	s.add_child(place(owl, 160 if portrait else 440, 90 if portrait else 66, 400, 420))
 	pop_in(owl)
 	var t := label("Lekcja ukończona!", 48, GREEN_DARK)
-	s.add_child(place(t, 240, 486, 800, 64))
+	s.add_child(place(t, 40 if portrait else 240, 560 if portrait else 486, 640 if portrait else 800, 64))
 	pop_in(t, 0.1)
 	var accuracy: int = int(round(100.0 * correct_count / maxi(exercises.size(), 1)))
 	var stats := label("+%d XP      •      Trafność: %d%%      •      Serca: ♥ %d" % [gained, accuracy, hearts], 26, INK)
-	s.add_child(place(stats, 240, 552, 800, 44))
+	s.add_child(place(stats, 40 if portrait else 240, 640 if portrait else 552, 640 if portrait else 800, 44))
 	pop_in(stats, 0.18)
 	var go := big_button("WRÓĆ NA ŚCIEŻKĘ", GREEN, Color.WHITE, 23)
-	s.add_child(place(go, 440, 622, 400, 62))
+	s.add_child(place(go, 110 if portrait else 440, 730 if portrait else 622, 500 if portrait else 400, 68 if portrait else 62))
 	pop_in(go, 0.26)
 	go.pressed.connect(func() -> void: show_path())
 	confetti(s)
@@ -881,17 +896,17 @@ func show_lesson_failed() -> void:
 	var s := new_screen(Color(1.0, 0.92, 0.90), Color(1.0, 0.98, 0.94))
 	var owl := OwlView.new()
 	owl.mood = "sad"
-	s.add_child(place(owl, 460, 80, 360, 400))
+	s.add_child(place(owl, 180 if portrait else 460, 100 if portrait else 80, 360, 400))
 	pop_in(owl)
 	var t := label("Skończyły się serca!", 44, RED)
-	s.add_child(place(t, 240, 486, 800, 60))
+	s.add_child(place(t, 40 if portrait else 240, 560 if portrait else 486, 640 if portrait else 800, 60))
 	var sub := label("Nie poddawaj się — spróbuj jeszcze raz, na pewno się uda.", 23, GRAY)
-	s.add_child(place(sub, 240, 550, 800, 40))
+	s.add_child(place(sub, 40 if portrait else 240, 640 if portrait else 550, 640 if portrait else 800, 60 if portrait else 40))
 	var retry := big_button("SPRÓBUJ PONOWNIE", GREEN, Color.WHITE, 23)
-	s.add_child(place(retry, 330, 622, 300, 62))
+	s.add_child(place(retry, 110 if portrait else 330, 730 if portrait else 622, 500 if portrait else 300, 68 if portrait else 62))
 	retry.pressed.connect(func() -> void: start_lesson(lesson_index))
 	var back := big_button("ŚCIEŻKA", Color.WHITE, BLUE, 23)
-	s.add_child(place(back, 660, 622, 300, 62))
+	s.add_child(place(back, 110 if portrait else 660, 820 if portrait else 622, 500 if portrait else 300, 68 if portrait else 62))
 	back.pressed.connect(func() -> void: show_path())
 
 # ---------- self-test ----------
@@ -924,7 +939,7 @@ func run_self_test() -> void:
 # ---------- słuchanie: pary słów ----------
 func make_pairs(s: Control, ex: Dictionary, check: Button) -> void:
 	var hint := label("Kliknij słowo po angielsku, potem jego tłumaczenie. Miś przeczyta je na głos.", 20, GRAY, HORIZONTAL_ALIGNMENT_LEFT)
-	s.add_child(place(hint, 330, 168, 840, 36))
+	s.add_child(place(hint, 40 if portrait else 330, 428 if portrait else 168, 640 if portrait else 840, 56 if portrait else 36))
 	var en_order: Array = [0, 1, 2]
 	en_order.shuffle()
 	var pl_order: Array = [0, 1, 2]
@@ -935,12 +950,12 @@ func make_pairs(s: Control, ex: Dictionary, check: Button) -> void:
 	for row in 3:
 		var en_idx: int = en_order[row]
 		var en_btn := card_button(ex["pairs"][en_idx][1], 26)
-		s.add_child(place(en_btn, 380, 240 + row * 112, 330, 88))
+		s.add_child(place(en_btn, 40 if portrait else 380, (520 + row * 112) if portrait else 240 + row * 112, 300 if portrait else 330, 88))
 		pop_in(en_btn, 0.06 * row)
 		en_buttons.append(en_btn)
 		var pl_idx: int = pl_order[row]
 		var pl_btn := card_button(ex["pairs"][pl_idx][0], 26)
-		s.add_child(place(pl_btn, 760, 240 + row * 112, 330, 88))
+		s.add_child(place(pl_btn, 380 if portrait else 760, (520 + row * 112) if portrait else 240 + row * 112, 300 if portrait else 330, 88))
 		pop_in(pl_btn, 0.06 * row + 0.03)
 		pl_buttons.append(pl_btn)
 		en_btn.pressed.connect(func() -> void:
@@ -973,12 +988,12 @@ func make_pairs(s: Control, ex: Dictionary, check: Button) -> void:
 				var tw := create_tween()
 				for k in 4:
 					tw.tween_property(pl_btn, "position:x", pl_btn.position.x + (9.0 if k % 2 == 0 else -9.0), 0.05)
-				tw.tween_property(pl_btn, "position:x", 760.0, 0.05))
+				tw.tween_property(pl_btn, "position:x", 380.0 if portrait else 760.0, 0.05))
 
 # ---------- słuchanie: wybierz 3 słowa ----------
 func make_choose3(s: Control, ex: Dictionary, check: Button) -> void:
 	var say := big_button("🔊  ODSŁUCHAJ 3 SŁOWA", BLUE, Color.WHITE, 26)
-	s.add_child(place(say, 330, 182, 420, 84))
+	s.add_child(place(say, 40 if portrait else 330, 442 if portrait else 182, 640 if portrait else 420, 84))
 	pop_in(say, 0.05)
 	var play_all := func() -> void:
 		var words: Array = []
@@ -987,14 +1002,14 @@ func make_choose3(s: Control, ex: Dictionary, check: Button) -> void:
 		speak(". ".join(PackedStringArray(words)) + ".")
 	say.pressed.connect(play_all)
 	var counter := label("Zaznaczono: 0 / 3", 22, GRAY, HORIZONTAL_ALIGNMENT_LEFT)
-	s.add_child(place(counter, 790, 206, 320, 40))
+	s.add_child(place(counter, 40 if portrait else 790, 540 if portrait else 206, 320, 40))
 	var buttons: Array = []
 	for i in ex["chips"].size():
 		var chip: String = ex["chips"][i]
 		var b := card_button(chip, 25)
-		var x: float = 330.0 + (i % 3) * 282.0
-		var y: float = 320.0 + (i / 3) * 112.0
-		s.add_child(place(b, x, y, 258, 88))
+		var x: float = (40.0 + (i % 2) * 330.0) if portrait else 330.0 + (i % 3) * 282.0
+		var y: float = (600.0 + (i / 2) * 112.0) if portrait else 320.0 + (i / 3) * 112.0
+		s.add_child(place(b, x, y, 310.0 if portrait else 258.0, 88.0))
 		pop_in(b, 0.05 * i)
 		buttons.append(b)
 		var idx: int = i
@@ -1016,19 +1031,19 @@ func make_choose3(s: Control, ex: Dictionary, check: Button) -> void:
 # ---------- słuchanie: tak / nie ----------
 func make_yesno(s: Control, ex: Dictionary, check: Button) -> void:
 	var say := big_button("🔊  ODSŁUCHAJ", BLUE, Color.WHITE, 26)
-	s.add_child(place(say, 330, 182, 340, 84))
+	s.add_child(place(say, 40 if portrait else 330, 442 if portrait else 182, 640 if portrait else 340, 84))
 	pop_in(say, 0.05)
 	say.pressed.connect(func() -> void: speak(ex["speak"]))
 	var card := Panel.new()
 	card.add_theme_stylebox_override("panel", style(Color.WHITE, 20, Color(0.90, 0.90, 0.90), 2, 5))
-	s.add_child(place(card, 720, 182, 400, 84))
+	s.add_child(place(card, 160 if portrait else 720, 560 if portrait else 182, 400, 84))
 	var shown := label("Czy to znaczy:  " + ex["shown"] + " ?", 27, INK)
 	card.add_child(place(shown, 10, 20, 380, 46))
 	var yes := big_button("✓  TAK", GREEN, Color.WHITE, 27)
-	s.add_child(place(yes, 330, 340, 380, 96))
+	s.add_child(place(yes, 110 if portrait else 330, 700 if portrait else 340, 500 if portrait else 380, 96))
 	pop_in(yes, 0.1)
 	var no := big_button("✕  NIE", RED, Color.WHITE, 27)
-	s.add_child(place(no, 740, 340, 380, 96))
+	s.add_child(place(no, 110 if portrait else 740, 820 if portrait else 340, 500 if portrait else 380, 96))
 	pop_in(no, 0.16)
 	yes.pressed.connect(func() -> void:
 		if checked:
@@ -1056,16 +1071,16 @@ func show_video_exercise(ex: Dictionary) -> void:
 	# Ramka wideo z misiem.
 	var frame := Panel.new()
 	frame.add_theme_stylebox_override("panel", style(Color(0.55, 0.82, 0.96), 28, Color(1, 1, 1, 0.25), 3))
-	s.add_child(place(frame, 190, 96, 700, 452))
+	s.add_child(place(frame, 40 if portrait else 190, 96, 640 if portrait else 700, 560 if portrait else 452))
 	frame.clip_contents = true
 	var room := BgView.new()
 	room.top_color = Color(0.62, 0.86, 0.98)
 	room.bottom_color = Color(0.88, 0.97, 0.86)
-	frame.add_child(place(room, 0, 0, 700, 452))
+	frame.add_child(place(room, 0, 0, 640 if portrait else 700, 560 if portrait else 452))
 	var bear := BearView.new()
 	bear.waving = ex_index == 0
 	bear.talking = true
-	frame.add_child(place(bear, 170, 36, 360, 420))
+	frame.add_child(place(bear, 140 if portrait else 170, 70 if portrait else 36, 360, 440 if portrait else 420))
 	# Nazwa rozmówcy + kropka LIVE.
 	var name_tag := PanelContainer.new()
 	name_tag.add_theme_stylebox_override("panel", style(Color(0, 0, 0, 0.45), 12))
@@ -1077,7 +1092,7 @@ func show_video_exercise(ex: Dictionary) -> void:
 	var self_frame := Panel.new()
 	self_frame.add_theme_stylebox_override("panel", style(Color(1.0, 0.96, 0.82), 18, Color.WHITE, 3))
 	self_frame.clip_contents = true
-	s.add_child(place(self_frame, 920, 96, 210, 250))
+	s.add_child(place(self_frame, 460 if portrait else 920, 420 if portrait else 96, 210, 250))
 	var owl := OwlView.new()
 	self_frame.add_child(place(owl, 25, 18, 160, 200))
 	var you_tag := PanelContainer.new()
@@ -1092,31 +1107,31 @@ func show_video_exercise(ex: Dictionary) -> void:
 	# Napisy pod wideo: angielski + polskie tłumaczenie.
 	var subs := Panel.new()
 	subs.add_theme_stylebox_override("panel", style(Color(0, 0, 0, 0.55), 16))
-	s.add_child(place(subs, 190, 560, 700, 86))
+	s.add_child(place(subs, 40 if portrait else 190, 680 if portrait else 560, 640 if portrait else 700, 96 if portrait else 86))
 	var sub_en := label(ex["bear_en"], 27, Color.WHITE)
-	subs.add_child(place(sub_en, 20, 8, 660, 40))
+	subs.add_child(place(sub_en, 20, 8, 600 if portrait else 660, 40))
 	var sub_pl := label(ex["bear_pl"], 21, Color(1.0, 0.90, 0.55))
-	subs.add_child(place(sub_pl, 20, 48, 660, 32))
+	subs.add_child(place(sub_pl, 20, 52 if portrait else 48, 600 if portrait else 660, 36 if portrait else 32))
 	pop_in(subs, 0.15)
 
 	# Twoja odpowiedź do powiedzenia.
 	var reply_card := Panel.new()
 	reply_card.add_theme_stylebox_override("panel", style(Color.WHITE, 18, Color(0.90, 0.90, 0.90), 2, 5))
-	s.add_child(place(reply_card, 920, 368, 320, 128))
+	s.add_child(place(reply_card, 40 if portrait else 920, 800 if portrait else 368, 640 if portrait else 320, 128))
 	var reply_title := label("Powiedz po angielsku:", 19, GRAY)
-	reply_card.add_child(place(reply_title, 14, 8, 292, 30))
+	reply_card.add_child(place(reply_title, 14, 8, 612 if portrait else 292, 30))
 	var reply_en := label(ex["reply_en"], 25, INK)
-	reply_card.add_child(place(reply_en, 14, 40, 292, 44))
+	reply_card.add_child(place(reply_en, 14, 40, 612 if portrait else 292, 44))
 	var reply_pl := label(ex["reply_pl"], 18, GRAY)
-	reply_card.add_child(place(reply_pl, 14, 86, 292, 32))
+	reply_card.add_child(place(reply_pl, 14, 86, 612 if portrait else 292, 32))
 	pop_in(reply_card, 0.2)
 
 	# Przycisk „naciśnij i mów”: trzymaj, mów na głos, puść.
 	var talk := big_button("🎤  NACIŚNIJ I MÓW", Color(0.96, 0.42, 0.65), Color.WHITE, 22)
-	s.add_child(place(talk, 920, 522, 320, 76))
+	s.add_child(place(talk, 90 if portrait else 920, 960 if portrait else 522, 540 if portrait else 320, 84 if portrait else 76))
 	pop_in(talk, 0.25)
 	var hint := label("Trzymaj przycisk i powiedz zdanie na głos", 17, Color(0.85, 0.88, 0.95))
-	s.add_child(place(hint, 900, 604, 360, 30))
+	s.add_child(place(hint, 40 if portrait else 900, 1060 if portrait else 604, 640 if portrait else 360, 30))
 	var hold := {"start": 0.0, "done": false}
 	talk.button_down.connect(func() -> void:
 		if hold["done"]:
@@ -1152,9 +1167,9 @@ func show_video_exercise(ex: Dictionary) -> void:
 		bear.talking = false
 		# Punkty za wypowiedź + przejście dalej.
 		var pts := label("+10 XP", 34, YELLOW)
-		s.add_child(place(pts, 1010, 470, 160, 48))
+		s.add_child(place(pts, 280 if portrait else 1010, 880 if portrait else 470, 160, 48))
 		var tw2 := create_tween().set_parallel(true)
-		tw2.tween_property(pts, "position:y", 400.0, 0.9)
+		tw2.tween_property(pts, "position:y", 810.0 if portrait else 400.0, 0.9)
 		tw2.tween_property(pts, "modulate:a", 0.0, 0.9)
 		await get_tree().create_timer(1.15).timeout
 		if not is_instance_valid(s) or screen != s:
