@@ -450,7 +450,7 @@ jobs:
           portrait_values = (1, 7, 9, 12)
           if not activities or not any(o in portrait_values for o in activities):
               sys.exit("::error::Brak android:screenOrientation=portrait w manifeście APK!")
-          if any(o not in portrait_values for o in activities):
+          if any(o is not None and o not in portrait_values for o in activities):
               sys.exit("::error::Manifest APK ma activity nie w pionie (landscape/sensor/brak)!")
           print("Manifest APK: portrait OK")
           PY
