@@ -45,16 +45,23 @@ func _ready() -> void:
 	if portrait:
 		VW = 720.0
 		VH = 1280.0
+		# Wymus pion takze w runtime (manifest: orientation=1 w project.godot
+		# i screen/orientation=1 w presecie Android).
+		if OS.has_feature("android") or OS.has_feature("ios"):
+			DisplayServer.screen_set_orientation(DisplayServer.SCREEN_PORTRAIT)
 		var win := get_window()
 		win.content_scale_size = Vector2i(720, 1280)
 		win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
-		win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+		# KEEP, nie EXPAND: przy EXPAND w poziomie logiczna szerokosc rosla
+		# do ~2800 px, UI ladowalo w lewej czesci ekranu i bylo nieczytelne.
+		win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 		if args.has("--portrait"):
 			win.size = Vector2i(720, 1280)
-		await get_tree().process_frame
-		VH = maxf(1280.0, get_viewport_rect().size.y)
 	if args.has("--self-test"):
 		run_self_test()
+		return
+	if args.has("--ui-test"):
+		run_ui_test()
 		return
 	var shot := ""
 	for a in args:
@@ -122,6 +129,7 @@ func load_progress() -> void:
 func new_screen(bg_top: Color = Color(0.82, 0.96, 1.0), bg_bottom: Color = Color(0.96, 1.0, 0.90)) -> Control:
 	var old := screen
 	screen = Control.new()
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := BgView.new()
 	bg.top_color = bg_top
@@ -129,20 +137,16 @@ func new_screen(bg_top: Color = Color(0.82, 0.96, 1.0), bg_bottom: Color = Color
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	screen.add_child(bg)
 	add_child(screen)
-	# Płynne przejście: nowy ekran wjeżdża z prawej i rozjaśnia się.
-	screen.position.x = 70.0
-	screen.modulate.a = 0.0
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(screen, "position:x", 0.0, 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(screen, "modulate:a", 1.0, 0.32)
+	# Bez animacji wejscia ekranu: na telefonie tweeny potrafily zostawiac
+	# UI w stanie polprzezroczystym / przesunietym i wygladalo to na zawieszke.
+	# Stary ekran usuwamy od razu, zeby nic nie przechwytywalo dotyku.
 	if old:
-		var tw2 := create_tween()
-		tw2.tween_property(old, "modulate:a", 0.0, 0.22)
-		tw2.tween_callback(old.queue_free)
+		old.queue_free()
 	return screen
 
 func label(text: String, size_px: int, color: Color = INK, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
 	var l := Label.new()
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.text = text
 	l.horizontal_alignment = align
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -185,6 +189,7 @@ func big_button(text: String, bg: Color = GREEN, fg: Color = Color.WHITE, font_p
 	b.add_theme_stylebox_override("disabled", style(Color(0.90, 0.90, 0.90), 16, Color(0, 0, 0, 0), 0, 4))
 	b.add_theme_stylebox_override("focus", style(Color(0, 0, 0, 0), 16, BLUE, 3))
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.focus_mode = Control.FOCUS_NONE
 	b.resized.connect(func() -> void: b.pivot_offset = b.size * 0.5)
 	b.mouse_entered.connect(func() -> void:
 		if not b.disabled:
@@ -205,6 +210,7 @@ func card_button(text: String, font_px: int = 21) -> Button:
 	b.add_theme_stylebox_override("pressed", style(Color(0.86, 0.96, 1.0), 16, BLUE, 2, 2))
 	b.add_theme_stylebox_override("focus", style(Color(0, 0, 0, 0), 16, BLUE, 3))
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.focus_mode = Control.FOCUS_NONE
 	b.resized.connect(func() -> void: b.pivot_offset = b.size * 0.5)
 	return b
 
@@ -232,17 +238,18 @@ func speech_bubble(text: String, font_px: int = 27, width: float = 640.0) -> Pan
 	return p
 
 func typewrite(p: PanelContainer) -> void:
+	# Pelny tekst od razu. Efekt pisania zostawial uciete slowa ("do wi", "n"),
+	# gdy animacja nie zdazyla sie skonczyc na telefonie.
 	var l: Label = p.get_meta("label")
-	l.visible_ratio = 0.0
-	create_tween().tween_property(l, "visible_ratio", 1.0, 0.55)
+	l.visible_ratio = 1.0
 
 func pop_in(node: Control, delay: float = 0.0) -> void:
-	node.modulate.a = 0.0
+	# Tylko delikatny ruch, bez zanikania: element jest od razu w pelni
+	# widoczny i klikalny, nawet jesli tween sie nie wykona.
+	node.modulate.a = 1.0
 	var target_y: float = node.position.y
-	node.position.y = target_y + 26.0
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(node, "modulate:a", 1.0, 0.35).set_delay(delay)
-	tw.tween_property(node, "position:y", target_y, 0.45).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	node.position.y = target_y + 14.0
+	create_tween().tween_property(node, "position:y", target_y, 0.28).set_delay(delay).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 # ---------- ekran startowy ----------
 func show_splash() -> void:
@@ -472,7 +479,7 @@ func show_path(first_time: bool = false) -> void:
 			ring.add_theme_stylebox_override("panel", style(Color(0, 0, 0, 0), 52, col, 5))
 			content.add_child(place(ring, pos.x - 54, pos.y - 54, 108, 108))
 			ring.pivot_offset = Vector2(54, 54)
-			var tw := create_tween().set_loops()
+			var tw := ring.create_tween().set_loops()
 			tw.tween_property(ring, "scale", Vector2(1.14, 1.14), 0.65).set_trans(Tween.TRANS_SINE)
 			tw.tween_property(ring, "scale", Vector2.ONE, 0.65).set_trans(Tween.TRANS_SINE)
 			# Bez stałego napisu START: „Rozpocznij” pokazuje się dopiero
@@ -490,8 +497,6 @@ func show_path(first_time: bool = false) -> void:
 		content.add_child(place(cap, cap_x, pos.y - 34, 250, 68))
 		var idx: int = i
 		node.pressed.connect(func() -> void: show_lesson_popup(s, idx))
-		if current:
-			node.grab_focus.call_deferred()
 
 	# Przewiń do bieżącej lekcji.
 	await get_tree().process_frame
@@ -546,11 +551,15 @@ class PathLine:
 	extends Control
 	var points: Array = []
 	var _t: float = 0.0
+	var _acc: float = 0.0
 	func _init() -> void:
 		mouse_filter = MOUSE_FILTER_IGNORE
 	func _process(delta: float) -> void:
 		_t += delta
-		queue_redraw()
+		_acc += delta
+		if _acc >= 1.0 / 15.0:
+			_acc = 0.0
+			queue_redraw()
 	func _draw() -> void:
 		if points.size() < 2:
 			return
@@ -842,7 +851,6 @@ func show_feedback(s: Control, ex: Dictionary, ok: bool) -> void:
 		banner.add_child(place(ans, 40 if portrait else 90, 56, 640 if portrait else 700, 40))
 	var next := big_button("DALEJ", GREEN if ok else RED, Color.WHITE, 23)
 	banner.add_child(place(next, 200 if portrait else 880, 104 if portrait else 30, 320, 56 if portrait else 62))
-	next.grab_focus.call_deferred()
 	next.pressed.connect(func() -> void:
 		ex_index += 1
 		if hearts <= 0:
@@ -917,6 +925,11 @@ func run_self_test() -> void:
 	var errors: Array = Lessons.self_test()
 	if OB_STEPS != 6:
 		errors.append("onboarding powinien miec 6 krokow")
+	# Orientacja MUSI byc int 1 (Portrait). String "portrait" jest ignorowany
+	# i APK startuje w poziomie (Landscape=0).
+	var orient = ProjectSettings.get_setting("display/window/handheld/orientation")
+	if typeof(orient) != TYPE_INT or int(orient) != 1:
+		errors.append("orientation musi byc int 1 (portrait), jest: %s" % str(orient))
 	# Zapis i odczyt postępu (osobny plik testowy).
 	var cfg := ConfigFile.new()
 	cfg.set_value("progress", "completed", 3)
@@ -1190,3 +1203,90 @@ func show_video_exercise(ex: Dictionary) -> void:
 	if is_instance_valid(bear):
 		bear.talking = false
 		bear.waving = false
+
+
+# ---------- ui-test: prawdziwe dotkniecia (portrait) ----------
+func _find_buttons(node: Node, out: Array) -> void:
+	for child in node.get_children():
+		if child is Button and child.is_visible_in_tree():
+			out.append(child)
+		_find_buttons(child, out)
+
+func _button_with_text(text_part: String) -> Button:
+	var buttons: Array = []
+	_find_buttons(self, buttons)
+	for b in buttons:
+		if String(b.text).contains(text_part):
+			return b
+	return null
+
+func _tap(b: Button) -> void:
+	var center: Vector2 = b.get_global_rect().get_center()
+	for pressed in [true, false]:
+		var ev := InputEventScreenTouch.new()
+		ev.index = 0
+		ev.position = center
+		ev.pressed = pressed
+		Input.parse_input_event(ev)
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+func run_ui_test() -> void:
+	var errors: Array = []
+	onboarded = true
+	completed = 0
+	show_path()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var node_btn := _button_with_text("1")
+	if node_btn == null:
+		errors.append("brak kolka lekcji 1 na sciezce")
+	else:
+		await _tap(node_btn)
+		await get_tree().create_timer(0.5).timeout
+		var go := _button_with_text("ROZPOCZNIJ")
+		if go == null:
+			errors.append("po kliknieciu kolka nie ma ROZPOCZNIJ")
+		else:
+			await _tap(go)
+			await get_tree().create_timer(0.5).timeout
+			if exercises.is_empty():
+				errors.append("lekcja sie nie zaczela")
+			else:
+				var ex: Dictionary = exercises[ex_index]
+				var opt_btn: Button = null
+				var buttons: Array = []
+				_find_buttons(self, buttons)
+				for b in buttons:
+					if ex.has("options") and ex["options"].has(b.text):
+						opt_btn = b
+						break
+				if opt_btn == null:
+					errors.append("brak przyciskow odpowiedzi")
+				else:
+					await _tap(opt_btn)
+					await get_tree().create_timer(0.3).timeout
+					if selected == "":
+						errors.append("dotkniecie odpowiedzi nie zaznaczylo jej")
+					var check := _button_with_text("SPRAWDŹ")
+					if check == null or check.disabled:
+						errors.append("SPRAWDZ nadal zablokowany po wyborze")
+					else:
+						await _tap(check)
+						await get_tree().create_timer(0.6).timeout
+						if not checked:
+							errors.append("SPRAWDZ nie sprawdzil odpowiedzi")
+						var next := _button_with_text("DALEJ")
+						if next == null:
+							errors.append("brak DALEJ po sprawdzeniu")
+						else:
+							await _tap(next)
+							await get_tree().create_timer(0.5).timeout
+							if ex_index != 1:
+								errors.append("DALEJ nie przeszedl do nastepnego cwiczenia")
+	if errors.is_empty():
+		print("DUELINGO UI-TEST OK: portrait=%s sciezka->popup->lekcja->odpowiedz->sprawdz->dalej" % str(portrait))
+		get_tree().quit(0)
+	else:
+		print("DUELINGO UI-TEST FAILED: " + ", ".join(PackedStringArray(errors)))
+		get_tree().quit(1)

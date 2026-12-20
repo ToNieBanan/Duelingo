@@ -11,6 +11,7 @@ var microphone: bool = false
 var happy: bool = true
 
 var _t: float = 0.0
+var _acc: float = 0.0
 var _blink: float = 0.0
 var _next_blink: float = 2.4
 
@@ -32,7 +33,10 @@ func _process(delta: float) -> void:
 		_next_blink = randf_range(2.0, 4.0)
 	if _blink > 0.0:
 		_blink -= delta
-	queue_redraw()
+	_acc += delta
+	if _acc >= 1.0 / 24.0:
+		_acc = 0.0
+		queue_redraw()
 
 func _ellipse(center: Vector2, radii: Vector2, color: Color, rot: float = 0.0) -> void:
 	draw_set_transform(center, rot, Vector2(radii.x / 50.0, radii.y / 50.0))

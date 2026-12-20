@@ -6,6 +6,7 @@ var top_color := Color(0.82, 0.96, 1.0)
 var bottom_color := Color(0.96, 1.0, 0.90)
 var hills: bool = true
 var _t: float = 0.0
+var _acc: float = 0.0
 var _stars: Array = []
 
 func _init() -> void:
@@ -16,8 +17,13 @@ func _init() -> void:
 		_stars.append([rng.randf(), rng.randf() * 0.75, rng.randf_range(2.0, 5.0), rng.randf() * TAU])
 
 func _process(delta: float) -> void:
+	# Throttle: pelne queue_redraw co klatke dusilo telefon (animacje UI
+	# wygladaly na zawieszone). Tlo wystarczy odswiezac 12x/s.
 	_t += delta
-	queue_redraw()
+	_acc += delta
+	if _acc >= 1.0 / 12.0:
+		_acc = 0.0
+		queue_redraw()
 
 func _ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
 	draw_set_transform(center, 0.0, Vector2(radii.x / 50.0, radii.y / 50.0))
