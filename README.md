@@ -5,7 +5,8 @@ i misiem **Falstaffem**. Zrobiona w Godot 4.7.2, jeden plik `Duelingo.exe` na Wi
 
 ## Pobieranie
 
-Wejdź w **Releases** i pobierz `Duelingo.exe` z wersji v1.0. Uruchom na Windows 64-bit.
+Wejdź w **Releases** i pobierz `Duelingo.exe` (Windows, poziomo) albo `Duelingo.apk`
+(Android, **pionowo** jak prawdziwe Duolingo) z wersji v1.0.
 Jeśli SmartScreen pokaże ostrzeżenie, kliknij **Więcej informacji → Uruchom mimo to**.
 
 ## Co jest w środku
