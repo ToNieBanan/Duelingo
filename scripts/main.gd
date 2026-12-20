@@ -84,6 +84,13 @@ func _ready() -> void:
 		start_lesson(0)
 		ex_index = 2
 		show_exercise()
+	elif shot == "popup":
+		# Ścieżka + okienko po kliknięciu kółka (przycisk ROZPOCZNIJ).
+		onboarded = true
+		completed = 0
+		xp = 0
+		show_path()
+		show_lesson_popup(screen, 0)
 	elif shot == "onboard":
 		show_onboarding(2)
 	else:
@@ -459,7 +466,7 @@ func show_path(first_time: bool = false) -> void:
 		content.add_child(place(node, pos.x - 42, pos.y - 42, 84, 84))
 		node.pivot_offset = Vector2(42, 42)
 		if current:
-			# Pulsujący pierścień wokół bieżącej lekcji + napis START.
+			# Pulsujący pierścień wokół bieżącej lekcji.
 			var ring := Panel.new()
 			ring.mouse_filter = MOUSE_FILTER_IGNORE
 			ring.add_theme_stylebox_override("panel", style(Color(0, 0, 0, 0), 52, col, 5))
@@ -468,12 +475,8 @@ func show_path(first_time: bool = false) -> void:
 			var tw := create_tween().set_loops()
 			tw.tween_property(ring, "scale", Vector2(1.14, 1.14), 0.65).set_trans(Tween.TRANS_SINE)
 			tw.tween_property(ring, "scale", Vector2.ONE, 0.65).set_trans(Tween.TRANS_SINE)
-			var start_tag := PanelContainer.new()
-			start_tag.add_theme_stylebox_override("panel", style(Color.WHITE, 12, Color(0.90, 0.90, 0.90), 2))
-			var start_l := label("START", 19, col)
-			start_l.custom_minimum_size = Vector2(76, 0)
-			start_tag.add_child(start_l)
-			content.add_child(place(start_tag, pos.x - 190 if portrait else pos.x - 46, pos.y - 19 if portrait else pos.y - 104, 92, 38))
+			# Bez stałego napisu START: „Rozpocznij” pokazuje się dopiero
+			# w okienku po kliknięciu kółka lekcji (show_lesson_popup).
 			# Sowa stoi przy bieżącej lekcji.
 			var owl := OwlView.new()
 			owl.waving = first_time
@@ -526,7 +529,7 @@ func show_lesson_popup(s: Control, idx: int) -> void:
 		desc_text += "\n\nJuż ukończona — możesz powtórzyć!"
 	var desc := label(desc_text, 22, GRAY)
 	card.add_child(place(desc, 30, 124, 540 if portrait else 440, 110 if portrait else 96))
-	var go := big_button("ZAMKNIJ" if locked else "START  •  +60 XP", GRAY if locked else col, Color.WHITE, 23)
+	var go := big_button("ZAMKNIJ" if locked else "ROZPOCZNIJ  •  +60 XP", GRAY if locked else col, Color.WHITE, 23)
 	card.add_child(place(go, 50, 262 if portrait else 238, 500 if portrait else 400, 68 if portrait else 62))
 	go.pressed.connect(func() -> void:
 		if locked:
